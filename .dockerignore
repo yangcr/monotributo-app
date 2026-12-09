@@ -1,0 +1,9 @@
+data
+.env
+.env.*
+frontend/node_modules
+frontend/dist
+backend/data
+**/*.db
+**/*.key
+**/*.crt

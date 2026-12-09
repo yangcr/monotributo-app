@@ -1,0 +1,30 @@
+services:
+  app:
+    build: .
+    image: monotributo-app:latest
+    container_name: monotributo-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Hora argentina en los logs (las fechas fiscales ya usan esta zona siempre).
+      - TZ=America/Argentina/Buenos_Aires
+    # Mismo usuario que el dueño de ./data en el host.
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      # SQLite + certificados de ARCA (homologación en data/certs, producción en data/certs/prod).
+      - ./data:/data
+    # Sólo en localhost: el acceso externo va por el túnel de Cloudflare.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  # Opcional, si NO tenés cloudflared instalado en el host: túnel en el mismo compose.
+  # Creá el túnel en Zero Trust > Networks > Tunnels, apuntá el hostname
+  # (ej. monotributo.tudominio.com) a http://app:8080 y pegá el token en .env.
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run
+  #   environment:
+  #     - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+  #   depends_on:
+  #     - app
