@@ -38,6 +38,7 @@ import (
 	"monotributo/internal/arca"
 	"monotributo/internal/envfile"
 	"monotributo/internal/store"
+	"monotributo/internal/telegram"
 )
 
 func main() {
@@ -236,6 +237,9 @@ func run() error {
 	if svc.TableAutoUpdate {
 		go svc.KeepCategoryTableUpdated(ctx)
 	}
+	if err := startTelegram(ctx, svc, log, certInfo); err != nil {
+		return err
+	}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -250,6 +254,42 @@ func run() error {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	return nil
+}
+
+// startTelegram starts the Telegram bot when TELEGRAM_BOT_TOKEN is set.
+func startTelegram(ctx context.Context, svc *app.Service, log *slog.Logger, certInfo func() *api.CertInfo) error {
+	token := env("TELEGRAM_BOT_TOKEN", "")
+	if token == "" {
+		return nil
+	}
+	ids, err := telegram.ParseChatIDs(env("TELEGRAM_CHAT_ID", ""))
+	if err != nil {
+		return err
+	}
+	hours, err := strconv.ParseFloat(env("TELEGRAM_SYNC_HOURS", "6"), 64)
+	if err != nil || hours < 0 {
+		return errors.New("TELEGRAM_SYNC_HOURS: indicá un número de horas (0 desactiva la sincronización automática)")
+	}
+	if hours > 0 && hours < 1 {
+		hours = 1 // do not hammer ARCA
+	}
+	bot, err := telegram.New(telegram.Config{
+		Token:     token,
+		ChatIDs:   ids,
+		APIURL:    env("TELEGRAM_API_URL", telegram.DefaultAPIURL),
+		SyncEvery: time.Duration(hours * float64(time.Hour)),
+		CertExpiry: func() time.Time {
+			if ci := certInfo(); ci.Configured {
+				return ci.NotAfter
+			}
+			return time.Time{}
+		},
+	}, svc, log)
+	if err != nil {
+		return err
+	}
+	go bot.Run(ctx)
 	return nil
 }
 

@@ -9,7 +9,7 @@ App self-hosted y open source para monotributistas argentinos: emitir Factura C 
 
 En producción el backend sirve el frontend compilado: un solo contenedor y un solo puerto.
 
-**Índice:** [Qué necesitás](#qué-necesitás) · [Instalación rápida](#instalación-rápida) · [Paso a paso en ARCA](#paso-a-paso-en-arca) · [Acceso desde afuera](#acceso-desde-afuera) · [Respaldos](#respaldos) · [Actualizar](#actualizar) · [Problemas frecuentes](#problemas-frecuentes) · [Funciones](#funciones) · [Desarrollo](#desarrollo)
+**Índice:** [Qué necesitás](#qué-necesitás) · [Instalación rápida](#instalación-rápida) · [Paso a paso en ARCA](#paso-a-paso-en-arca) · [Acceso desde afuera](#acceso-desde-afuera) · [Bot de Telegram](#bot-de-telegram) · [Respaldos](#respaldos) · [Actualizar](#actualizar) · [Problemas frecuentes](#problemas-frecuentes) · [Funciones](#funciones) · [Desarrollo](#desarrollo)
 
 ## Qué necesitás
 
@@ -160,6 +160,46 @@ El contenedor escucha sólo en `127.0.0.1:8080`. **No publiques ese puerto direc
 
 En todos los casos usá contraseña (`APP_PASSWORD_HASH`). Más detalles en [SECURITY.md](SECURITY.md).
 
+## Bot de Telegram
+
+Opcional. Te deja consultar el monotributo desde el celular y te avisa cuando hay algo que mirar, sin abrir la app. Usa *long polling*: no hace falta exponer la app ni abrir puertos.
+
+**Comandos:**
+
+| Comando | Qué responde |
+|---|---|
+| `/estado` | Categoría, facturado en 12 meses contra el tope, lo que te queda, la cuota del mes y el Buzón |
+| `/facturas [n]` | Últimos comprobantes (10 por defecto, hasta 30) |
+| `/meses` | Facturación de cada uno de los últimos 12 meses |
+| `/cuotas` | Cuotas del monotributo y cuáles están vencidas sin marcar |
+| `/pagada [AAAA-MM]` | Marca una cuota como pagada, con confirmación (sólo en la app; no paga nada) |
+| `/buzon` | Comunicaciones sin leer (sólo el asunto: no las abre) |
+| `/sincronizar` | Trae ya los comprobantes y el Buzón desde ARCA |
+
+**Avisos automáticos**, una sola vez cada uno y entre las 9 y las 21:
+- al llegar al 80, 90, 95 y 100% del tope de tu categoría;
+- 3 días antes del vencimiento de la cuota, y si vence sin marcarla como pagada;
+- comunicaciones nuevas en el Buzón;
+- 10 días antes de la recategorización, con la categoría que te correspondería;
+- 30, 7 y 1 día antes del vencimiento del certificado de ARCA;
+- comprobantes emitidos fuera de la app con tus puntos de venta;
+- si la sincronización con ARCA falla, y cuando vuelve a funcionar.
+
+Para que los avisos estén al día, el bot trae comprobantes y encabezados del Buzón desde ARCA cada `TELEGRAM_SYNC_HOURS` horas (6 por defecto). Listar el Buzón no marca nada como leído.
+
+El bot **no emite facturas ni abre comunicaciones del Buzón**.
+
+**Configuración:**
+1. En Telegram, hablale a [@BotFather](https://t.me/BotFather), mandá `/newbot` y elegí un nombre. Te da un token.
+2. Agregalo al `.env` como `TELEGRAM_BOT_TOKEN=...` y reiniciá con `docker compose up -d`.
+3. Mandale `/start` a tu bot. Lo va a ignorar, pero deja tu id en el log:
+   ```bash
+   docker compose logs app | grep "no autorizado"
+   ```
+4. Copiá el `chat_id` a `TELEGRAM_CHAT_ID=` en el `.env`, reiniciá otra vez y probá `/estado`.
+
+El bot sólo responde a los chats de `TELEGRAM_CHAT_ID`. Tené en cuenta que los mensajes de un bot pasan por los servidores de Telegram sin cifrado de punta a punta: montos, clientes y asuntos del Buzón quedan ahí. Si el token se filtra, revocalo con `/revoke` en @BotFather. Fuera de producción, cada mensaje lleva la marca *[simulación]* u *[homologación]*.
+
 ## Respaldos
 
 Todo lo importante está en `data/`:
@@ -211,6 +251,7 @@ El contenedor sólo toma de afuera `data/` y `.env`, así que reconstruirlo no t
 | Categorías | Tabla vigente de ARCA (A a K) por actividad, tu categoría, la que te correspondería por lo facturado y dónde caés dentro del tope | Página de categorías de ARCA |
 | Constancias | Datos de inscripción del padrón (imprimible) y accesos a F.152 y F.184 en ARCA | `ws_sr_constancia_inscripcion` |
 | Buzón | Comunicaciones del Domicilio Fiscal Electrónico de los últimos 360 días | Ventanilla Electrónica (`veconsumerws`) |
+| Bot de Telegram | Consultas desde el celular y avisos de tope, cuotas, Buzón, recategorización y certificado ([ver arriba](#bot-de-telegram)) | Los mismos datos de la app |
 
 ### Limitaciones
 
