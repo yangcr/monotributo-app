@@ -37,6 +37,8 @@ jobs:
     permissions:
       contents: write
     concurrency: promote
+    env:
+      DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,3 +49,17 @@ jobs:
             echo "deploy already includes $GITHUB_SHA"; exit 0
           fi
           git push origin "$GITHUB_SHA:refs/heads/deploy"
+      # Optional: wake a self-hosted install so it updates right away. Skipped unless
+      # the DEPLOY_HOOK_URL secret is set; an unreachable hook only warns.
+      - name: Ping the deploy hook
+        if: env.DEPLOY_HOOK_URL != ''
+        env:
+          DEPLOY_HOOK_TOKEN: ${{ secrets.DEPLOY_HOOK_TOKEN }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          curl -fsS --max-time 20 --retry 3 --retry-all-errors -X POST "$DEPLOY_HOOK_URL" \
+            -H "Authorization: Bearer $DEPLOY_HOOK_TOKEN" \
+            -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+            -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+          || echo "::warning::Deploy hook unreachable; it will update on its next scheduled check"
