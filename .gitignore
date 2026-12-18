@@ -10,3 +10,7 @@ frontend/dist/
 *.key
 *.crt
 *.csr
+
+# Local, per-install compose tweaks (labels, ports)
+compose.override.yml
+docker-compose.override.yml

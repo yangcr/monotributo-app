@@ -1,0 +1,49 @@
+# CI: test every push and PR. A green push to main moves the `deploy` branch,
+# which a self-hosted install can track to update itself.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - working-directory: backend
+        run: go vet ./... && go test ./...
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Typecheck and build frontend
+        working-directory: frontend
+        run: corepack enable && pnpm install --frozen-lockfile && pnpm build
+      - name: Docker image builds
+        run: docker build -t monotributo-app:ci .
+
+  promote:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: promote
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Fast-forward deploy branch
+        run: |
+          if git fetch -q origin deploy && git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "deploy already includes $GITHUB_SHA"; exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/deploy"
