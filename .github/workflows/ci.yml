@@ -62,4 +62,5 @@ jobs:
             -H "Authorization: Bearer $DEPLOY_HOOK_TOKEN" \
             -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
             -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+            --json "{\"repo\": \"$GITHUB_REPOSITORY\"}" \
           || echo "::warning::Deploy hook unreachable; it will update on its next scheduled check"
